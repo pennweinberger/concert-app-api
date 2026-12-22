@@ -62,6 +62,30 @@ export type TicketmasterClientDeps = {
   sleep?: (ms: number) => Promise<void>;
 };
 
+/**
+ * The key for LIVE SEARCH (`/shows/search`, `/artists/search`), or null.
+ *
+ * Deliberately does NOT consult TICKETMASTER_INGEST_ENABLED. That flag
+ * gates the ingestion cron; conflating the two would silently kill
+ * user-facing search every time ingestion is paused.
+ *
+ * Exists so the search handlers can decide BEFORE building a URL. They
+ * used to interpolate `process.env.TICKETMASTER_API_KEY` straight into
+ * the query string, so with no key configured they still made a real
+ * outbound request to Ticketmaster carrying `apikey=undefined` — a
+ * guaranteed 401, and a call that should never have left the machine.
+ * It also meant a local test environment with no key still reached out
+ * to a third party.
+ */
+export function ticketmasterSearchKey(
+  // A plain record, not NodeJS.ProcessEnv: that type requires NODE_ENV, so
+  // every test would have to carry an irrelevant field to pass a stub.
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): string | null {
+  const key = env.TICKETMASTER_API_KEY;
+  return typeof key === "string" && key.trim() !== "" ? key : null;
+}
+
 function assertConfigured(deps: TicketmasterClientDeps): string {
   const key = deps.apiKey ?? process.env.TICKETMASTER_API_KEY;
   const enabled =
