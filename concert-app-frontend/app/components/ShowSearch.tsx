@@ -154,24 +154,33 @@ export default function ShowSearch({
     setLoading(true);
     debounceRef.current = setTimeout(async () => {
       try {
-        const [dbRes, tmRes, artistRes] = await Promise.all([
+        // Artists are an ADDITION to this box, so they must never be able
+        // to take show search down with them. The other two share one
+        // try/catch, where a connection-level failure of either aborts
+        // the lot — adding a third fetch to that pact would have given
+        // show search a new way to break for a feature it does not need.
+        // This one absorbs its own failures and degrades to "no artist
+        // section", which is also what makes the backend independently
+        // rollback-safe: a removed /artists route just 404s to here.
+        const artistsPromise: Promise<{ items?: unknown[] }> = fetch(
+          `${API_BASE}/artists?q=${encodeURIComponent(trimmed)}&limit=${MAX_ARTISTS}`,
+        )
+          .then((r) => (r.ok ? r.json() : { items: [] }))
+          .catch(() => ({ items: [] }));
+
+        const [dbRes, tmRes, artistData] = await Promise.all([
           fetch(
             `${API_BASE}/shows?q=${encodeURIComponent(trimmed)}&limit=20`,
           ),
           fetch(
             `${API_BASE}/shows/search?q=${encodeURIComponent(trimmed)}`,
           ),
-          fetch(
-            `${API_BASE}/artists?q=${encodeURIComponent(trimmed)}&limit=${MAX_ARTISTS}`,
-          ),
+          artistsPromise,
         ]);
         // A newer keystroke has already superseded this request.
         if (requestId !== requestIdRef.current) return;
         const dbData = dbRes.ok ? await dbRes.json() : { items: [] };
         const tmData = tmRes.ok ? await tmRes.json() : { items: [] };
-        const artistData = artistRes.ok
-          ? await artistRes.json()
-          : { items: [] };
 
         const dbItems: DbItem[] = (dbData.items ?? []).map((i: any) => ({
           source: "db",

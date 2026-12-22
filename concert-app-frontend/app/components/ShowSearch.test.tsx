@@ -220,6 +220,100 @@ describe("ShowSearch — existing show behaviour is unchanged", () => {
   });
 });
 
+describe("ShowSearch — artist search must not take show search down", () => {
+  it("keeps show results when the artists request fails at the connection level", async () => {
+    // A rejected fetch, not a 404 — this is the case that would otherwise
+    // reach the shared catch and blank the whole dropdown.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        if (String(url).includes("/artists?")) {
+          return Promise.reject(new TypeError("Failed to fetch"));
+        }
+        if (String(url).includes("/shows/search?")) {
+          return Promise.resolve(json({ items: [] }));
+        }
+        return Promise.resolve(
+          json(
+            showsPayload([
+              { id: "s1", artist: "Some Other Band", venue: "Knockdown Center" },
+            ]),
+          ),
+        );
+      }),
+    );
+    render(<ShowSearch />);
+    type("lcd");
+    await settle();
+
+    // Show search is unaffected...
+    expect(screen.getByText("Some Other Band")).toBeTruthy();
+    // ...the artist section is simply absent...
+    expect(screen.queryByText("Artists")).toBeNull();
+    // ...and the user is not told the search failed, because it didn't.
+    expect(screen.queryByText("Could not search.")).toBeNull();
+  });
+
+  it("keeps show results when the artists endpoint 404s (backend rolled back)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        if (String(url).includes("/artists?")) {
+          return Promise.resolve({
+            ok: false,
+            status: 404,
+            json: async () => ({ error: "Not found" }),
+          } as Response);
+        }
+        if (String(url).includes("/shows/search?")) {
+          return Promise.resolve(json({ items: [] }));
+        }
+        return Promise.resolve(
+          json(
+            showsPayload([
+              { id: "s1", artist: "Some Other Band", venue: "Knockdown Center" },
+            ]),
+          ),
+        );
+      }),
+    );
+    render(<ShowSearch />);
+    type("lcd");
+    await settle();
+
+    expect(screen.getByText("Some Other Band")).toBeTruthy();
+    expect(screen.queryByText("Artists")).toBeNull();
+    expect(screen.queryByText("Could not search.")).toBeNull();
+  });
+
+  it("still clicks through to the show when artists are unavailable", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        if (String(url).includes("/artists?")) {
+          return Promise.reject(new TypeError("Failed to fetch"));
+        }
+        if (String(url).includes("/shows/search?")) {
+          return Promise.resolve(json({ items: [] }));
+        }
+        return Promise.resolve(
+          json(
+            showsPayload([
+              { id: "s1", artist: "Some Other Band", venue: "Knockdown Center" },
+            ]),
+          ),
+        );
+      }),
+    );
+    render(<ShowSearch />);
+    type("lcd");
+    await settle();
+
+    fireEvent.click(screen.getByText("Some Other Band"));
+    expect(mocks.push).toHaveBeenCalledWith("/show/s1");
+  });
+});
+
 describe("ShowSearch — stale responses", () => {
   it("a slow response for an older query cannot overwrite newer results", async () => {
     // Request 1 ("lcd") hangs. Request 2 ("beatles") answers at once.
