@@ -35,26 +35,37 @@ export default function ArtistShowItem({
 }) {
   return (
     <article>
-      <h3
-        style={{
-          margin: 0,
-          fontSize: "clamp(18px, 2vw, 21px)",
-          fontWeight: 650,
-          letterSpacing: "-0.02em",
-          lineHeight: 1.2,
-        }}
+      {/* The LINK wraps the whole row, not just the venue name.
+          Previously only the name was clickable — a 24px target on a
+          phone, with the date line beneath it as dead space that looked
+          tappable and wasn't. Wrapping both makes the natural row height
+          (~49px) the target; minHeight is a floor in case the text ever
+          gets shorter. Still exactly one focusable element per row, so
+          Tab order and keyboard activation are unchanged. */}
+      <Link
+        href={`/show/${show.id}`}
+        className="link-quiet"
+        style={{ display: "block", minHeight: 44 }}
       >
-        <Link href={`/show/${show.id}`} className="link-quiet">
+        <h3
+          style={{
+            margin: 0,
+            fontSize: "clamp(18px, 2vw, 21px)",
+            fontWeight: 650,
+            letterSpacing: "-0.02em",
+            lineHeight: 1.2,
+          }}
+        >
           {show.venue?.name ?? "Show"}
-        </Link>
-      </h3>
-      <div
-        className="meta"
-        style={{ marginTop: "4px", fontSize: "14.5px" }}
-      >
-        {show.venue?.city ? `${show.venue.city} · ` : ""}
-        {formatShowDate(show.localDate, { alwaysYear: true })}
-      </div>
+        </h3>
+        <div
+          className="meta"
+          style={{ marginTop: "4px", fontSize: "14.5px" }}
+        >
+          {show.venue?.city ? `${show.venue.city} · ` : ""}
+          {formatShowDate(show.localDate, { alwaysYear: true })}
+        </div>
+      </Link>
     </article>
   );
 }
