@@ -35,6 +35,7 @@ import { NOT_BLOCKED, NOT_BLOCKED_COUNT } from "./lib/moderation.js";
 import { resolveRateLimitStore } from "./lib/rateLimitStore.js";
 import { verifyTurnstile } from "./lib/turnstile.js";
 import { normalizeHandle } from "./lib/handles.js";
+import { ticketmasterSearchKey } from "./lib/ticketmaster.js";
 import { inspectHandleCase, type HandleCaseReport } from "./lib/handleCase.js";
 import {
   activeMarketShowFilter,
@@ -1048,6 +1049,43 @@ app.post("/auth/cancel-delete", async (request, reply) => {
 
 // --- End auth --------------------------------------------------------------
 
+// Reported once per function instance, not once per request: a search box
+// fires on every keystroke, and a misconfiguration that produces thousands
+// of identical Sentry events is one nobody reads.
+let ticketmasterKeyReported = false;
+
+/**
+ * The Ticketmaster key for live search, or null — and when null, makes
+ * that fact OBSERVABLE rather than silent.
+ *
+ * Returning empty results for a missing key is the right behaviour, but
+ * on its own it is indistinguishable from "Ticketmaster knows of no such
+ * show". In production that would be a feature quietly dead with nothing
+ * to notice it by, so a missing key warns on every call and raises one
+ * Sentry event per instance.
+ */
+function ticketmasterSearchKeyOrReport(): string | null {
+  const key = ticketmasterSearchKey();
+  if (key) return key;
+
+  app.log.warn(
+    "TICKETMASTER_API_KEY is not set — live Ticketmaster search returns empty and makes NO outbound request",
+  );
+  if (!ticketmasterKeyReported) {
+    ticketmasterKeyReported = true;
+    if (process.env.SENTRY_DSN_API) {
+      Sentry.captureMessage(
+        "TICKETMASTER_API_KEY is not set — live Ticketmaster search is disabled",
+        {
+          level: "error",
+          tags: { area: "ticketmaster", kind: "misconfiguration" },
+        },
+      );
+    }
+  }
+  return null;
+}
+
 app.get(
   "/artists/search",
   { preHandler: rateLimitSearch },
@@ -1058,11 +1096,16 @@ app.get(
     return reply.status(400).send({ error: "Missing query param 'q'" });
   }
 
+  // Decided BEFORE the URL is built, so no request leaves the machine
+  // when there is no key to send.
+  const apiKey = ticketmasterSearchKeyOrReport();
+  if (!apiKey) return reply.send({ items: [] });
+
   try {
     const res = await fetch(
       `https://app.ticketmaster.com/discovery/v2/events.json?keyword=${encodeURIComponent(
         q
-      )}&apikey=${process.env.TICKETMASTER_API_KEY}`
+      )}&apikey=${apiKey}`
     );
 
     const data = await res.json();
@@ -1089,6 +1132,11 @@ app.get(
   if (!q) {
     return reply.status(400).send({ error: "Missing query param 'q'" });
   }
+
+  // Decided BEFORE the URL is built, so no request leaves the machine
+  // when there is no key to send.
+  const apiKey = ticketmasterSearchKeyOrReport();
+  if (!apiKey) return reply.send({ items: [] });
 
   try {
     // `sort` matters more than `size`, and it is free.
@@ -1117,7 +1165,7 @@ app.get(
     const res = await fetch(
       `https://app.ticketmaster.com/discovery/v2/events.json?keyword=${encodeURIComponent(
         q
-      )}&size=50&sort=date,asc&classificationName=music&apikey=${process.env.TICKETMASTER_API_KEY}`
+      )}&size=50&sort=date,asc&classificationName=music&apikey=${apiKey}`
     );
 
     const data = await res.json();
