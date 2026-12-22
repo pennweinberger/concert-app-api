@@ -449,8 +449,10 @@ export default function ArtistPage() {
                   color: "var(--ink-2)",
                 }}
               >
-                No reviews of {artist.name} yet. Find a show you&rsquo;ve
-                attended and be the first to review it.
+                {/* One expression, not mixed JSX text: interpolating the
+                    name mid-sentence across a wrapped line dropped the
+                    space after it and rendered "…Bandyet." */}
+                {`No reviews of ${artist.name} yet. Find a show you\u2019ve attended and be the first to review it.`}
               </div>
             )}
 
