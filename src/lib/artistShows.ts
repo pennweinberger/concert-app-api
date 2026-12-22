@@ -11,6 +11,7 @@
 
 import type { PrismaClient } from "@prisma/client";
 import { activeMarketVenueFilter } from "./markets.js";
+import { nycTodayUtcMidnight } from "./nycDay.js";
 
 /** Ten each is a long residency and then some. Deliberately not paginated:
  *  see the truncation flags, which say "there are more" without inventing
@@ -30,22 +31,10 @@ export type ArtistShowsResult = {
   pastTruncated: boolean;
 };
 
-/**
- * Today's calendar date in New York, as the UTC-midnight Date that
- * `Show.localDate` uses to represent a venue-local day.
- *
- * `en-CA` is chosen because it formats as YYYY-MM-DD, which is what we
- * need to rebuild a UTC-midnight instant.
- */
-export function nycTodayUtcMidnight(now: Date = new Date()): Date {
-  const ymd = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/New_York",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(now);
-  return new Date(`${ymd}T00:00:00.000Z`);
-}
+// Moved to lib/nycDay.ts so the review window shares one definition of
+// "today in New York" with this file. Re-exported because callers and
+// tests already import it from here.
+export { nycTodayUtcMidnight } from "./nycDay.js";
 
 /**
  * A show is PAST only once its local calendar day is over.

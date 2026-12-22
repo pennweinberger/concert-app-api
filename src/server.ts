@@ -37,6 +37,11 @@ import { verifyTurnstile } from "./lib/turnstile.js";
 import { normalizeHandle } from "./lib/handles.js";
 import { ticketmasterSearchKey } from "./lib/ticketmaster.js";
 import { getArtistShows } from "./lib/artistShows.js";
+import {
+  isShowReviewable,
+  SHOW_IN_FUTURE_CODE,
+  SHOW_IN_FUTURE_MESSAGE,
+} from "./lib/reviewWindow.js";
 import { inspectHandleCase, type HandleCaseReport } from "./lib/handleCase.js";
 import {
   activeMarketShowFilter,
@@ -1531,6 +1536,30 @@ app.post("/reviews", async (request, reply) => {
       error: "out_of_market",
       message:
         "Afterset is New York City only right now. This show's venue is outside our current market.",
+    });
+  }
+
+  // Review window. Enforced HERE for the same reason as the market gate:
+  // a review asserts attendance, and until now nothing stopped anyone
+  // reviewing a concert scheduled for next month — not the API, and not
+  // the UI, which rendered "Write Review" and invited them to be the
+  // first. The only date guard in the product governed CREATING a show
+  // by hand, never reviewing an existing one.
+  //
+  // Deliberately NOT applied to PATCH /reviews/:id. Blocking creation
+  // means no new reviews of unplayed shows; adding the rule to edits
+  // would strand any review written before this shipped.
+  const showForWindow = await prisma.show.findUnique({
+    where: { id: showId },
+    select: { localDate: true },
+  });
+  if (!showForWindow) {
+    return reply.status(404).send({ error: "Show not found" });
+  }
+  if (!isShowReviewable(showForWindow)) {
+    return reply.status(422).send({
+      error: SHOW_IN_FUTURE_CODE,
+      message: SHOW_IN_FUTURE_MESSAGE,
     });
   }
   if (
