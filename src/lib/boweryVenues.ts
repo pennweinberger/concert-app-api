@@ -1,8 +1,8 @@
 // Bowery / AEG NYC venue allowlist — v1.
 //
-// Strict allowlist: ONLY these 7 venues are ingested in v1. Every other
+// Strict allowlist: ONLY these 8 venues are ingested. Every other
 // event in the Bowery feed (Radio City, MSG, Beacon, Carnegie Hall,
-// Knockdown Center, etc.) is skipped and counted in the run summary.
+// etc.) is skipped and counted in the run summary.
 // We expand the allowlist explicitly after each venue's quality has
 // been verified — never by ingesting the whole feed and pruning later.
 //
@@ -39,6 +39,23 @@ export const BOWERY_NYC_ALLOWLIST: BoweryAllowlistEntry[] = [
   { venueId: "125933", title: "Music Hall of Williamsburg" },
   { venueId: "126144", title: "Brooklyn Steel" },
   { venueId: "129142", title: "Under the K Bridge Park" },
+  // Knockdown Center (incl. the Ruins room). Added after the venue's
+  // data was verified against a live feed capture: 5 events, clean
+  // headliner text, correct state, and eventDateTimeISO carrying a real
+  // offset — the quality check this file's header asks for.
+  //
+  // ⚠ REQUIRES THE BOWERY VenueExternalRef FOR 126624 TO EXIST FIRST.
+  // The feed reports this venue's city as "Queens"; our canonical row is
+  // ("Knockdown Center", "Maspeth"). Without the ref, resolveBoweryVenue
+  // falls through to its (name, city) upsert on the FEED's values,
+  // creates a second venue outside any market — where its shows are
+  // invisible and unreviewable — and then stamps the ref onto that
+  // wrong row, making the mistake self-reinforcing.
+  //
+  // The ref was seeded in production on 2026-12-21 and verified to point
+  // at cmqmnzwel008pjs04jns8o0r2. Never delete it while this entry is
+  // live; see the rollback note in the PR.
+  { venueId: "126624", title: "Knockdown Center" },
 ];
 
 export const BOWERY_NYC_ALLOWLIST_IDS: ReadonlySet<string> = new Set(
