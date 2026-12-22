@@ -6,6 +6,10 @@ import Link from "next/link";
 import { authHeaders, getToken, useAuthUser } from "../../lib/auth";
 import VerifyToPublishModal from "../../components/VerifyToPublishModal";
 import { STAR_PATH } from "../../components/StarRating";
+import {
+  isShowReviewable,
+  SHOW_IN_FUTURE_MESSAGE,
+} from "../../lib/reviewWindow";
 
 const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE || "http://localhost:3001";
@@ -72,6 +76,13 @@ export default function NewReviewPage() {
   // (e.g. the CTA on a show page), we fetch the show, skip the search
   // step, and submit straight to /reviews using the known showId.
   const [preloadedShowId, setPreloadedShowId] = useState<string | null>(null);
+  // A ?showId= pointing at a concert that has not happened. Kept
+  // separate from `error` because it is not a failure — the link was
+  // valid, the show is simply not reviewable yet.
+  const [futureShow, setFutureShow] = useState<{
+    id: string;
+    artist: string;
+  } | null>(null);
 
   // Submit state
   const [submitting, setSubmitting] = useState(false);
@@ -94,6 +105,14 @@ export default function NewReviewPage() {
         if (cancelled || !res.ok) return;
         const data = await res.json();
         if (cancelled) return;
+        // Direct links are handled gracefully rather than silently
+        // allowed: the rating step is skipped and the page explains when
+        // the review can be written. POST /reviews would refuse it
+        // anyway — this just refuses it legibly, before the typing.
+        if (!isShowReviewable(String(data.localDate))) {
+          setFutureShow({ id: data.id, artist: data.artist?.name ?? "" });
+          return;
+        }
         setSelectedShow({
           provider: "internal",
           providerEventId: data.id,
@@ -163,7 +182,19 @@ export default function NewReviewPage() {
       const dbKeys = new Set(dbItems.map(dedupeKey));
       const filteredTm = tmItems.filter((t) => !dbKeys.has(dedupeKey(t)));
 
-      setResults([...dbItems, ...filteredTm]);
+      // Review-flow ONLY: a review asserts attendance, so offering a
+      // concert that has not happened is offering a rejection. Applied
+      // to BOTH sources — Ticketmaster Discovery returns almost nothing
+      // but upcoming events, so without this the live half of the picker
+      // is a list of rows that all fail on submit.
+      //
+      // Global search is deliberately untouched: discovering an upcoming
+      // concert is the point there.
+      const reviewableResults = [...dbItems, ...filteredTm].filter((r) =>
+        isShowReviewable(r.localDate),
+      );
+
+      setResults(reviewableResults);
       setSearched(true);
     } catch {
       setError("Search failed. Try again.");
@@ -445,8 +476,27 @@ export default function NewReviewPage() {
           Write a review
         </h1>
 
+        {/* A ?showId= link to a concert that has not happened. Not an
+            error state: the link was valid, the show just is not
+            reviewable yet. Offers the show page rather than a dead end. */}
+        {futureShow && (
+          <div
+            className="card"
+            style={{ padding: "24px", marginBottom: "24px" }}
+          >
+            <p style={{ margin: 0, fontSize: "17px" }}>
+              {SHOW_IN_FUTURE_MESSAGE}
+            </p>
+            <p className="meta" style={{ margin: "10px 0 0" }}>
+              <Link href={`/show/${futureShow.id}`} className="link">
+                Back to the show
+              </Link>
+            </p>
+          </div>
+        )}
+
         {/* Search step — visible when no show is selected */}
-        {!selectedShow && (
+        {!selectedShow && !futureShow && (
           <>
             <div className="field">
               <label className="label" htmlFor="review-show-search">
