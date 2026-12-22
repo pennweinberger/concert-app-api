@@ -15,6 +15,10 @@ import ReviewSurface from "../../components/ReviewSurface";
 import SegmentedTabs from "../../components/SegmentedTabs";
 import { STAR_PATH } from "../../components/StarRating";
 import { formatShowDate } from "../../lib/dateFormat";
+import {
+  isShowReviewable,
+  SHOW_IN_FUTURE_MESSAGE,
+} from "../../lib/reviewWindow";
 
 const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE || "http://localhost:3001";
@@ -57,6 +61,12 @@ export default function ShowPage() {
   // True when the signed-in viewer has a review on this show. Disables
   // unattend (the server returns 409 anyway, but the UI should reflect
   // the constraint upfront).
+  // A review asserts attendance, so a concert on a future New York
+  // calendar date cannot be reviewed yet. The server enforces this —
+  // 422 show_in_future — whatever the client believes; this only stops
+  // the page offering an action that would be refused.
+  const reviewable = isShowReviewable(show?.localDate);
+
   const hasMyReview = !!(
     authUser &&
     show?.reviews.some((r) => r.userHandle === authUser.handle)
@@ -303,16 +313,19 @@ export default function ShowPage() {
             </dl>
 
             {/* --- Equal secondary actions --- */}
-            {/* Grid (not flex) so the pair is exactly equal-width. */}
+            {/* Grid (not flex) so the pair is exactly equal-width.
+                Collapses to one column for a future show, where there is
+                no Write Review action to pair with. */}
             <div
               style={{
                 display: "grid",
-                gridTemplateColumns: "1fr 1fr",
+                gridTemplateColumns: reviewable ? "1fr 1fr" : "1fr",
                 gap: "10px",
-                margin: "22px 0 40px",
+                margin: `22px 0 ${reviewable ? "40px" : "12px"}`,
                 maxWidth: "520px",
               }}
             >
+              {reviewable && (
               <Link
                 href={`/review/new?showId=${show.id}`}
                 className="peer-action"
@@ -351,6 +364,7 @@ export default function ShowPage() {
                 </svg>
                 Write Review
               </Link>
+              )}
               <div style={{ minWidth: 0 }}>
                 <AttendanceButton
                   showId={show.id}
@@ -367,6 +381,18 @@ export default function ShowPage() {
                 />
               </div>
             </div>
+
+            {/* Says WHEN rather than refusing. The backend returns 422
+                show_in_future regardless; this only stops the page
+                inviting an action it would reject. */}
+            {!reviewable && (
+              <p
+                className="meta"
+                style={{ margin: "0 0 40px", fontSize: "14.5px" }}
+              >
+                {SHOW_IN_FUTURE_MESSAGE}
+              </p>
+            )}
           </>
         )}
       </div>
@@ -418,7 +444,9 @@ export default function ShowPage() {
                   color: "var(--ink-2)",
                 }}
               >
-                No reviews of this show yet. Be the first.
+                {reviewable
+                  ? "No reviews of this show yet. Be the first."
+                  : SHOW_IN_FUTURE_MESSAGE}
               </div>
             )}
 
