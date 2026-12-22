@@ -36,6 +36,7 @@ import { resolveRateLimitStore } from "./lib/rateLimitStore.js";
 import { verifyTurnstile } from "./lib/turnstile.js";
 import { normalizeHandle } from "./lib/handles.js";
 import { ticketmasterSearchKey } from "./lib/ticketmaster.js";
+import { getArtistShows } from "./lib/artistShows.js";
 import { inspectHandleCase, type HandleCaseReport } from "./lib/handleCase.js";
 import {
   activeMarketShowFilter,
@@ -2136,6 +2137,13 @@ app.get("/artists/:id", async (request, reply) => {
     const topNextOffset =
       sortTop && reviewsHasMore ? offset + reviewsPage.length : null;
 
+    // Shows ride along with the artist payload rather than getting their
+    // own endpoint: the page needs them on first paint, and bounded at
+    // ARTIST_SHOWS_LIMIT each there is nothing to paginate. The
+    // truncation flags say "there are more" without inventing a cursor
+    // no caller has needed.
+    const shows = await getArtistShows(artist.id, { prisma });
+
     return {
       id: artist.id,
       name: artist.name,
@@ -2143,6 +2151,10 @@ app.get("/artists/:id", async (request, reply) => {
       topNextOffset,
       averageRating: Number((reviewStats._avg.ratingOverall ?? 0).toFixed(1)),
       reviewCount: reviewStats._count,
+      upcomingShows: shows.upcoming,
+      pastShows: shows.past,
+      upcomingTruncated: shows.upcomingTruncated,
+      pastTruncated: shows.pastTruncated,
       reviews: reviewsPage.map((review) => ({
         id: review.id,
         userHandle: review.user.handle,

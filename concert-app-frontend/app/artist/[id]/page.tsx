@@ -12,6 +12,9 @@ import ReviewItem, {
 import LoadMore from "../../components/LoadMore";
 import ReviewSurface from "../../components/ReviewSurface";
 import SegmentedTabs from "../../components/SegmentedTabs";
+import ArtistShowItem, {
+  type ArtistShowItemData,
+} from "../../components/ArtistShowItem";
 import { formatShowDate } from "../../lib/dateFormat";
 
 const API_BASE =
@@ -34,6 +37,11 @@ type Artist = {
   reviews: Review[];
   reviewsNextCursor?: string | null;
   topNextOffset?: number | null;
+  // Optional for resilience: an older backend simply yields no sections.
+  upcomingShows?: ArtistShowItemData[];
+  pastShows?: ArtistShowItemData[];
+  upcomingTruncated?: boolean;
+  pastTruncated?: boolean;
 };
 
 type SortMode = "top" | "recent";
@@ -78,6 +86,10 @@ export default function ArtistPage() {
   const [moreError, setMoreError] = useState<string | null>(null);
 
   const current = sortState[sort];
+  // Defaulted here rather than at each use: an older backend, or a
+  // rolled-back one, simply yields no show sections instead of throwing.
+  const upcomingShows = artist?.upcomingShows ?? [];
+  const pastShows = artist?.pastShows ?? [];
   // Which sorts have been fetched. Held in a ref, not state, so the load
   // effect doesn't re-run every time the loaded data itself changes.
   const loadedSorts = useRef<Record<SortMode, boolean>>({
@@ -334,6 +346,70 @@ export default function ArtistPage() {
               paddingBottom: "clamp(40px, 6vw, 80px)",
             }}
           >
+            {/* --- Shows, above reviews on purpose ---
+                Pre-launch almost nothing is reviewed, so the shows ARE
+                the content of this page. Each row links to its show and
+                carries no review action: eligibility belongs to
+                POST /reviews, and a date-dependent CTA on a date-bucketed
+                list is how a presentation rule leaks into an eligibility
+                rule. A concert today sits under Upcoming and is still
+                reviewable tonight from its own page. */}
+            {(upcomingShows.length > 0 || pastShows.length > 0) && (
+              <div style={{ marginBottom: "clamp(32px, 4vw, 48px)" }}>
+                {upcomingShows.length > 0 && (
+                  <section
+                    style={{
+                      marginBottom: pastShows.length > 0 ? "32px" : 0,
+                    }}
+                  >
+                    <h2
+                      className="h3"
+                      style={{ fontSize: "clamp(22px, 2.4vw, 28px)" }}
+                    >
+                      Upcoming
+                    </h2>
+                    <div
+                      className="stack"
+                      style={{ gap: "18px", marginTop: "14px" }}
+                    >
+                      {upcomingShows.map((s) => (
+                        <ArtistShowItem key={s.id} show={s} />
+                      ))}
+                    </div>
+                    {artist.upcomingTruncated && (
+                      <p className="meta" style={{ marginTop: "12px" }}>
+                        Showing the next {upcomingShows.length}.
+                      </p>
+                    )}
+                  </section>
+                )}
+
+                {pastShows.length > 0 && (
+                  <section>
+                    <h2
+                      className="h3"
+                      style={{ fontSize: "clamp(22px, 2.4vw, 28px)" }}
+                    >
+                      Past
+                    </h2>
+                    <div
+                      className="stack"
+                      style={{ gap: "18px", marginTop: "14px" }}
+                    >
+                      {pastShows.map((s) => (
+                        <ArtistShowItem key={s.id} show={s} />
+                      ))}
+                    </div>
+                    {artist.pastTruncated && (
+                      <p className="meta" style={{ marginTop: "12px" }}>
+                        Showing the {pastShows.length} most recent.
+                      </p>
+                    )}
+                  </section>
+                )}
+              </div>
+            )}
+
             {/* --- Reviews section: heading + sort --- */}
             {artist.reviewCount > 0 && (
               <div
@@ -373,7 +449,8 @@ export default function ArtistPage() {
                   color: "var(--ink-2)",
                 }}
               >
-                No reviews of {artist.name} yet.
+                No reviews of {artist.name} yet. Find a show you&rsquo;ve
+                attended and be the first to review it.
               </div>
             )}
 
