@@ -446,7 +446,7 @@ export default function ShowPage() {
               >
                 {reviewable
                   ? "No reviews of this show yet. Be the first."
-                  : SHOW_IN_FUTURE_MESSAGE}
+                  : "No reviews of this show yet."}
               </div>
             )}
 
